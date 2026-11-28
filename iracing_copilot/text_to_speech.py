@@ -5,17 +5,25 @@ Linux) rather than a cloud TTS API - no API key, no per-call cost, and low
 enough latency for in-car feedback, unlike the paid Whisper/Claude calls
 elsewhere in this project.
 
-pyttsx3 engines aren't thread-safe or reentrant - TextToSpeechWorker owns a
-single engine on one dedicated background thread and feeds it through a
-queue, so callers never touch the engine directly or call speak()
-concurrently.
+pyttsx3 engines aren't thread-safe or reentrant - TextToSpeechWorker does
+all speaking on one dedicated background thread, fed through a queue, so
+callers never touch an engine directly or call speak() concurrently.
 
-Engine init and every utterance run inside their own try/except, reported
-via the `on_error`/`on_ready` callbacks - not silently. The original
-version of this class had neither: if pyttsx3.init() failed (no SAPI5
-voice registered, no audio device, etc.), the worker thread just died with
-a traceback on stderr, and every later say() call queued text that was
-never spoken and never would be, with nothing visible anywhere in the app.
+A fresh engine is built for every utterance rather than reusing one
+long-lived engine for the whole process. Reusing a single engine across
+multiple say()+runAndWait() cycles over time is a widely reported pyttsx3
+limitation - it commonly speaks the first utterance fine, then silently
+does nothing on every call after that (no exception raised), especially
+with the SAPI5 driver on Windows. Building a new engine per utterance is
+the documented, reliable workaround.
+
+Engine init and every utterance still run inside their own try/except,
+reported via the `on_error`/`on_ready` callbacks - not silently. The
+original version of this class had neither: if pyttsx3.init() failed (no
+SAPI5 voice registered, no audio device, etc.), the worker thread just
+died with a traceback on stderr, and every later say() call queued text
+that was never spoken and never would be, with nothing visible anywhere
+in the app.
 """
 
 import queue
@@ -46,11 +54,7 @@ class TextToSpeechWorker:
 
     def _run(self):
         try:
-            engine = self._engine_factory()
-            if self._rate is not None:
-                engine.setProperty("rate", self._rate)
-            if self._voice_id is not None:
-                engine.setProperty("voice", self._voice_id)
+            self._build_engine()  # fail fast at startup if TTS can't be used at all
         except Exception as e:
             self._on_error(f"text-to-speech failed to start: {e}")
             return
@@ -62,7 +66,16 @@ class TextToSpeechWorker:
             if text is None:
                 break
             try:
+                engine = self._build_engine()  # see module docstring on why: fresh per utterance
                 engine.say(text)
                 engine.runAndWait()
             except Exception as e:
                 self._on_error(f"text-to-speech failed to speak: {e}")
+
+    def _build_engine(self):
+        engine = self._engine_factory()
+        if self._rate is not None:
+            engine.setProperty("rate", self._rate)
+        if self._voice_id is not None:
+            engine.setProperty("voice", self._voice_id)
+        return engine

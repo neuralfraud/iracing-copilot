@@ -103,13 +103,17 @@ Speech-to-text is unrelated to this and local/offline by default (see
 - `iracing_copilot/text_to_speech.py` - speaks each diagnosis aloud via
   `pyttsx3` (local/offline - SAPI5 on Windows), so it's free and has no
   network dependency, same as the local speech-to-text above (only the
-  Claude diagnosis call needs the network). Runs its own engine on a
-  dedicated background thread, fed through a queue, since `pyttsx3`
-  engines aren't thread-safe. Engine init and every utterance are wrapped
-  so a failure (no audio device, no SAPI5 voice, etc.) reaches `on_error`
-  instead of silently killing the thread - the original version had no
-  such handling, so a failed init meant no spoken output ever, with
-  nothing visible anywhere to say why.
+  Claude diagnosis call needs the network). Runs on one dedicated
+  background thread, fed through a queue, since `pyttsx3` engines aren't
+  thread-safe - and builds a **fresh engine for every utterance**, since
+  reusing one engine across multiple calls is a widely reported pyttsx3
+  limitation (speaks the first utterance fine, then silently does nothing
+  on every call after that, no exception raised - especially with the
+  SAPI5 driver on Windows). Engine init and every utterance are also
+  wrapped so a failure (no audio device, no SAPI5 voice, etc.) reaches
+  `on_error` instead of silently failing - the original version had
+  neither fix, so it spoke once per session at most, with no error
+  visible anywhere to say why.
 - `iracing_copilot/cli_format.py` - shared `Diagnosis` formatting:
   `format_diagnosis()` (the full written report, for the terminal/overlay,
   headed by the `radio_message` line so you can see exactly what was/would
