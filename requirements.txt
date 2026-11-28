@@ -7,3 +7,4 @@ pynput
 requests
 pyttsx3
 faster-whisper
+pywin32; sys_platform == "win32"

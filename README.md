@@ -100,20 +100,24 @@ Speech-to-text is unrelated to this and local/offline by default (see
   own in-sim chat - `ir.chat_command()` only reaches other drivers, not a
   private channel for this tool. Runs on the main thread; other components
   post to it through a thread-safe queue.
-- `iracing_copilot/text_to_speech.py` - speaks each diagnosis aloud via
-  `pyttsx3` (local/offline - SAPI5 on Windows), so it's free and has no
-  network dependency, same as the local speech-to-text above (only the
-  Claude diagnosis call needs the network). Runs on one dedicated
-  background thread, fed through a queue, since `pyttsx3` engines aren't
-  thread-safe - and builds a **fresh engine for every utterance**, since
-  reusing one engine across multiple calls is a widely reported pyttsx3
-  limitation (speaks the first utterance fine, then silently does nothing
-  on every call after that, no exception raised - especially with the
-  SAPI5 driver on Windows). Engine init and every utterance are also
-  wrapped so a failure (no audio device, no SAPI5 voice, etc.) reaches
-  `on_error` instead of silently failing - the original version had
-  neither fix, so it spoke once per session at most, with no error
-  visible anywhere to say why.
+- `iracing_copilot/text_to_speech.py` - speaks each diagnosis aloud,
+  local/offline and free, no network dependency (only the Claude
+  diagnosis call needs the network). **On Windows** (the real deployment
+  target), talks to SAPI5 directly via `pywin32`
+  (`win32com.client.Dispatch("SAPI.SpVoice")` + a synchronous `.Speak()`
+  call), not through `pyttsx3` - confirmed on real hardware that
+  pyttsx3's SAPI5 driver speaks the first utterance fine, then silently
+  does nothing on every call after that (no exception raised), even with
+  a fresh pyttsx3 engine per utterance (tried first; insufficient on its
+  own). `SpVoice.Speak()` is synchronous and needs no event-loop pumping
+  or "done speaking" callback at all, which is what pyttsx3's driver gets
+  stuck on - so one `SpVoice` COM object is built once and safely reused
+  for every utterance. Off Windows (local dev only), falls back to
+  `pyttsx3` with a fresh engine per utterance. Backend init and every
+  utterance are wrapped so a failure (no audio device, no voice
+  installed, etc.) reaches `on_error` instead of failing silently - the
+  very first version of this had none of these fixes, so it spoke once
+  per session at most with no visible error.
 - `iracing_copilot/cli_format.py` - shared `Diagnosis` formatting:
   `format_diagnosis()` (the full written report, for the terminal/overlay,
   headed by the `radio_message` line so you can see exactly what was/would
