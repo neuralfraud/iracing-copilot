@@ -77,12 +77,13 @@ Speech-to-text is unrelated to this and local/offline by default (see
   (addressed by the exact key path in `CarSetup`, since the schema
   differs per car), driving-technique feedback (used when the telemetry
   points to driver error - late braking, corrective steering, erratic
-  throttle - rather than, or alongside, a setup issue), and caveats - via
-  the Anthropic Messages API's structured output (Pydantic), re-validated
-  fresh on every turn. The
-  system prompt is cached (`cache_control`) since every turn in a session
-  resends it unchanged. `diagnose()` is a one-shot convenience wrapper
-  (a single-turn session, used once and discarded) for simple callers.
+  throttle - rather than, or alongside, a setup issue), a one-line
+  `radio_message` (the terse, spoken-style summary actually sent to TTS -
+  see below), and caveats - via the Anthropic Messages API's structured
+  output (Pydantic), re-validated fresh on every turn. The system prompt
+  is cached (`cache_control`) since every turn in a session resends it
+  unchanged. `diagnose()` is a one-shot convenience wrapper (a
+  single-turn session, used once and discarded) for simple callers.
   Needs `ANTHROPIC_API_KEY` - see "Authenticating Claude" above.
 - `iracing_copilot/push_to_talk.py` - hold a hotkey (default F13, see the
   module docstring for why and how to remap a wheel/button-box button to
@@ -104,13 +105,17 @@ Speech-to-text is unrelated to this and local/offline by default (see
   network dependency, same as the local speech-to-text above (only the
   Claude diagnosis call needs the network). Runs its own engine on a
   dedicated background thread, fed through a queue, since `pyttsx3`
-  engines aren't thread-safe.
+  engines aren't thread-safe. Engine init and every utterance are wrapped
+  so a failure (no audio device, no SAPI5 voice, etc.) reaches `on_error`
+  instead of silently killing the thread - the original version had no
+  such handling, so a failed init meant no spoken output ever, with
+  nothing visible anywhere to say why.
 - `iracing_copilot/cli_format.py` - shared `Diagnosis` formatting:
-  `format_diagnosis()` (full text, for the terminal/overlay) and
-  `speakable_diagnosis()` (a short natural-language version for TTS, which
-  skips key paths and caveats since those read poorly out loud). Both
-  include driving-technique tips alongside setup recommendations - a
-  diagnosis can carry either, both, or neither.
+  `format_diagnosis()` (the full written report, for the terminal/overlay,
+  headed by the `radio_message` line so you can see exactly what was/would
+  be spoken) and `speakable_diagnosis()` (just `radio_message` itself - one
+  short, F1-radio-style sentence picking the single highest-priority item,
+  not a recitation of every recommendation/tip).
 
 ## Try it
 

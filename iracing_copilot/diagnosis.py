@@ -81,6 +81,17 @@ class Diagnosis(BaseModel):
         description="Things that could also explain the symptom besides setup or "
         "technique (track evolution, tire wear, etc.), or missing data that limits confidence"
     )
+    radio_message: str = Field(
+        description="One short sentence (under ~15 words) to speak aloud to the driver, "
+        "in the terse, plain-spoken style of a real F1 race engineer's radio call - e.g. "
+        "'Ease off the brake into the chicane, you're locking the rears' or 'Try brake "
+        "bias plus one this lap.' Pick only the single most impactful thing from "
+        "recommendations/driving_feedback - never a list of everything found. No "
+        "percentages, lap-distance numbers, corner indices, or jargon like "
+        "'lockup_detected' - say it the way you'd actually say it over the radio. If "
+        "nothing is confident enough to act on, say so plainly, e.g. 'Nothing clear "
+        "yet, let's get another lap in.'"
+    )
 
 
 SYSTEM_PROMPT = """You are a sim-racing race engineer giving setup advice for iRacing.
@@ -126,6 +137,15 @@ application - put concrete, actionable coaching in `driving_feedback`, e.g.
 meters earlier." A symptom can be partly technique and partly setup, so
 populate both `recommendations` and `driving_feedback` when the evidence
 supports both; leave `driving_feedback` empty when it doesn't.
+
+Finally, write `radio_message`: everything above is the full written
+report, but this is the one line that actually gets read aloud to the
+driver while they're still on track, so it has to sound like one. Real
+race-engineer radio calls are short, plain, and action-first - "box this
+lap", "plus one on the diff", "car behind is quicker in sector two" - not a
+summary of the report. Say only the single highest-priority thing from
+`recommendations`/`driving_feedback`, in the driver's own terms, and leave
+the rest of the detail to the written fields above.
 """
 
 

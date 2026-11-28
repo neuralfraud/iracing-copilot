@@ -9,6 +9,13 @@ pyttsx3 engines aren't thread-safe or reentrant - TextToSpeechWorker owns a
 single engine on one dedicated background thread and feeds it through a
 queue, so callers never touch the engine directly or call speak()
 concurrently.
+
+Engine init and every utterance run inside their own try/except, reported
+via the `on_error`/`on_ready` callbacks - not silently. The original
+version of this class had neither: if pyttsx3.init() failed (no SAPI5
+voice registered, no audio device, etc.), the worker thread just died with
+a traceback on stderr, and every later say() call queued text that was
+never spoken and never would be, with nothing visible anywhere in the app.
 """
 
 import queue
@@ -18,11 +25,13 @@ import pyttsx3
 
 
 class TextToSpeechWorker:
-    def __init__(self, rate=None, voice_id=None, engine_factory=pyttsx3.init):
+    def __init__(self, rate=None, voice_id=None, engine_factory=pyttsx3.init, on_error=None, on_ready=None):
         self._queue = queue.Queue()
         self._rate = rate
         self._voice_id = voice_id
         self._engine_factory = engine_factory
+        self._on_error = on_error or (lambda message: None)
+        self._on_ready = on_ready or (lambda: None)
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def start(self):
@@ -36,15 +45,24 @@ class TextToSpeechWorker:
         self._queue.put(None)
 
     def _run(self):
-        engine = self._engine_factory()
-        if self._rate is not None:
-            engine.setProperty("rate", self._rate)
-        if self._voice_id is not None:
-            engine.setProperty("voice", self._voice_id)
+        try:
+            engine = self._engine_factory()
+            if self._rate is not None:
+                engine.setProperty("rate", self._rate)
+            if self._voice_id is not None:
+                engine.setProperty("voice", self._voice_id)
+        except Exception as e:
+            self._on_error(f"text-to-speech failed to start: {e}")
+            return
+
+        self._on_ready()
 
         while True:
             text = self._queue.get()
             if text is None:
                 break
-            engine.say(text)
-            engine.runAndWait()
+            try:
+                engine.say(text)
+                engine.runAndWait()
+            except Exception as e:
+                self._on_error(f"text-to-speech failed to speak: {e}")

@@ -5,7 +5,7 @@ scripts so they stay in sync.
 
 
 def format_diagnosis(result):
-    lines = [result.symptom_summary]
+    lines = [f"radio: {result.radio_message}", "", result.symptom_summary]
     for ev in result.cited_evidence:
         lines.append(f"  evidence - {ev.source}: {ev.observation}")
     for rec in result.recommendations:
@@ -28,24 +28,9 @@ def print_diagnosis(result):
 
 
 def speakable_diagnosis(result):
-    """A short, natural-language version for TTS - skips key paths/caveats,
-    which read poorly out loud, and just names the last path segment as the
-    thing to adjust. Driving-technique tips are already written as plain
-    coaching sentences (see the system prompt), so they're spoken as-is."""
-    parts = [result.symptom_summary]
-
-    for rec in result.recommendations:
-        component = rec.setup_path[-1] if rec.setup_path else "the setup"
-        current = rec.current_value or "its current value"
-        parts.append(
-            f"Try {component}: {current} to {rec.recommended_value}, "
-            f"{rec.confidence} confidence."
-        )
-
-    for fb in result.driving_feedback:
-        parts.append(fb.suggestion)
-
-    if not result.recommendations and not result.driving_feedback:
-        parts.append("No confident recommendation this time.")
-
-    return " ".join(parts)
+    """The one-line, radio-call-style message to speak aloud - see
+    Diagnosis.radio_message for how it's generated. The full breakdown
+    (evidence, every recommendation/tip, caveats) only goes to
+    format_diagnosis() - a human race engineer wouldn't read a written
+    report over the radio either."""
+    return result.radio_message

@@ -65,7 +65,10 @@ def main():
     car_setup = CarSetupReader(session.ir)
 
     overlay = Overlay()
-    tts = TextToSpeechWorker()
+    tts = TextToSpeechWorker(
+        on_error=lambda message: overlay.post(f"[tts] {message}"),
+        on_ready=lambda: overlay.post("text-to-speech ready"),
+    )
     tts.start()
 
     # One DiagnosisSession for this whole process run - every complaint this
