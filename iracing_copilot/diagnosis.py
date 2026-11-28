@@ -51,15 +51,35 @@ class SetupRecommendation(BaseModel):
     confidence: str = Field(description="One of: low, medium, high")
 
 
+class DrivingFeedback(BaseModel):
+    """One piece of driving-technique coaching, used when the telemetry points
+    to driver error rather than (or alongside) a setup issue - a setup change
+    can't fix a late brake point or a corrective steering habit."""
+
+    observation: str = Field(
+        description="The evidence this is based on, e.g. 'locked the rears under "
+        "braking at 3 of 4 corners this lap'"
+    )
+    suggestion: str = Field(
+        description="A concrete, actionable technique change, e.g. 'brake 20 meters "
+        "earlier into turn 3' - not vague advice like 'brake earlier'"
+    )
+
+
 class Diagnosis(BaseModel):
     symptom_summary: str = Field(
         description="Plain restatement of what the driver is feeling, grounded in the evidence"
     )
     cited_evidence: List[CitedEvidence]
     recommendations: List[SetupRecommendation]
+    driving_feedback: List[DrivingFeedback] = Field(
+        description="Driving-technique suggestions, independent of recommendations - a "
+        "symptom can be partly technique and partly setup, so populate both when the "
+        "evidence shows both. Empty list when there's no such evidence."
+    )
     caveats: List[str] = Field(
-        description="Things that could also explain the symptom besides setup (driver "
-        "technique, track evolution, tire wear, etc.), or missing data that limits confidence"
+        description="Things that could also explain the symptom besides setup or "
+        "technique (track evolution, tire wear, etc.), or missing data that limits confidence"
     )
 
 
@@ -98,6 +118,14 @@ if the setup shows "3 clicks", recommend "2 clicks", not a raw number).
 
 If you don't have enough evidence to recommend any change, return an empty
 `recommendations` list and explain why in `caveats` - don't force a guess.
+
+If the telemetry shows evidence of driver error rather than (or alongside) a
+setup issue - repeated lock-ups, corrective steering, erratic throttle
+application - put concrete, actionable coaching in `driving_feedback`, e.g.
+"you're braking too late into turn 3 - try releasing the brake pedal 20
+meters earlier." A symptom can be partly technique and partly setup, so
+populate both `recommendations` and `driving_feedback` when the evidence
+supports both; leave `driving_feedback` empty when it doesn't.
 """
 
 

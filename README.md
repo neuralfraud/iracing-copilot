@@ -75,8 +75,11 @@ Speech-to-text is unrelated to this and local/offline by default (see
   behavior is changing over the session. Returns a validated `Diagnosis`:
   symptom summary, cited evidence, setup-change recommendations
   (addressed by the exact key path in `CarSetup`, since the schema
-  differs per car), and caveats - via the Anthropic Messages API's
-  structured output (Pydantic), re-validated fresh on every turn. The
+  differs per car), driving-technique feedback (used when the telemetry
+  points to driver error - late braking, corrective steering, erratic
+  throttle - rather than, or alongside, a setup issue), and caveats - via
+  the Anthropic Messages API's structured output (Pydantic), re-validated
+  fresh on every turn. The
   system prompt is cached (`cache_control`) since every turn in a session
   resends it unchanged. `diagnose()` is a one-shot convenience wrapper
   (a single-turn session, used once and discarded) for simple callers.
@@ -105,7 +108,9 @@ Speech-to-text is unrelated to this and local/offline by default (see
 - `iracing_copilot/cli_format.py` - shared `Diagnosis` formatting:
   `format_diagnosis()` (full text, for the terminal/overlay) and
   `speakable_diagnosis()` (a short natural-language version for TTS, which
-  skips key paths and caveats since those read poorly out loud).
+  skips key paths and caveats since those read poorly out loud). Both
+  include driving-technique tips alongside setup recommendations - a
+  diagnosis can carry either, both, or neither.
 
 ## Try it
 
