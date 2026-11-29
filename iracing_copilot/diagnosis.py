@@ -166,9 +166,11 @@ class DiagnosisSession:
     session. For a single throwaway call, diagnose() below wraps this.
     """
 
-    def __init__(self, client=None, model=MODEL):
+    def __init__(self, client=None, model=MODEL, max_tokens=MAX_TOKENS, effort="high"):
         self.client = client or anthropic.Anthropic()
         self.model = model
+        self.max_tokens = max_tokens
+        self.effort = effort
         self._messages = []
 
     @property
@@ -194,7 +196,7 @@ class DiagnosisSession:
             try:
                 response = self.client.messages.parse(
                     model=self.model,
-                    max_tokens=MAX_TOKENS,
+                    max_tokens=self.max_tokens,
                     # Cached because every turn in a session resends it unchanged -
                     # the growing conversation history itself isn't cached here (a
                     # possible follow-up: a cache_control breakpoint that slides to
@@ -203,9 +205,10 @@ class DiagnosisSession:
                     messages=self._messages,
                     output_format=Diagnosis,
                     # claude-opus-5-5 defaults to "medium" effort (claude-opus-5
-                    # defaulted to "high"); pin "high" explicitly to keep this
-                    # intelligence-sensitive diagnosis at the same reasoning depth.
-                    output_config={"effort": "high"},
+                    # defaulted to "high"); default to "high" explicitly to keep
+                    # this intelligence-sensitive diagnosis at that reasoning
+                    # depth unless overridden (see config.ini: [diagnosis] effort).
+                    output_config={"effort": self.effort},
                 )
             except anthropic.AuthenticationError as e:
                 raise DiagnosisError(f"invalid Anthropic API credentials: {e}") from e
@@ -223,13 +226,15 @@ class DiagnosisSession:
         return response.parsed_output
 
 
-def diagnose(complaint, lap_features, car_setup, client=None, model=MODEL):
+def diagnose(complaint, lap_features, car_setup, client=None, model=MODEL, max_tokens=MAX_TOKENS, effort="high"):
     """One-shot convenience wrapper: a single-turn DiagnosisSession, used
     once and discarded. For a real iRacing session with multiple
     complaints, use DiagnosisSession directly instead, so Claude can track
     what's already been tried across the session - see its docstring.
     """
-    return DiagnosisSession(client=client, model=model).ask(complaint, lap_features, car_setup)
+    return DiagnosisSession(client=client, model=model, max_tokens=max_tokens, effort=effort).ask(
+        complaint, lap_features, car_setup
+    )
 
 
 def _build_user_content(complaint, lap_features, car_setup):

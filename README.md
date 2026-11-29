@@ -40,6 +40,35 @@ chat subscription alone won't do it.
 Speech-to-text is unrelated to this and local/offline by default (see
 `iracing_copilot/speech_to_text.py` below) - no second API key needed.
 
+## Configuration
+
+Runtime settings live in `config.ini` in the project root, in plain INI
+sections - polling frequency, the push-to-talk hotkey, speech-to-text
+model size, the diagnosis model/max_tokens/effort, overlay size, and the
+log directory/console log level. Edit it directly; no code changes needed.
+See `iracing_copilot/config.py` for the full list of settings and their
+built-in defaults - a missing file, section, or individual key always
+falls back to those defaults rather than erroring, so `config.ini` only
+needs to list what you actually want to change.
+
+## Logging
+
+Every script sets up two log files per run under `config.ini`'s
+`[logging] log_dir` (default `logs/`, resolved against the project root
+regardless of where you run a script from):
+
+- **`<timestamp>-session.log`** - everything that would otherwise just go
+  to the console, in a syslog-style format: ISO-8601 timestamp, computer
+  name, log level, message. The console itself only shows
+  `console_log_level` and above (default `INFO`); the file always gets
+  everything, `DEBUG` included.
+- **`<timestamp>-telemetry.jsonl`** - every telemetry sample, one
+  newline-delimited JSON object per line (no timestamp/level prefix - the
+  samples are already JSON-serializable dicts), for later analysis with
+  any JSONL reader.
+
+See `iracing_copilot/logging_setup.py`.
+
 ## What's here
 
 - `lib/pyirsdk/` - a verbatim, vendored copy of upstream
@@ -49,6 +78,12 @@ Speech-to-text is unrelated to this and local/offline by default (see
   `sys.path` before `import irsdk`; nothing else needs to change if you
   later modify it (e.g. to extend the `IBT` class so it also parses
   `CarSetup` from recorded `.ibt` files, which upstream doesn't do).
+- `iracing_copilot/config.py` - loads `config.ini` (see "Configuration"
+  above) into a small typed `Config` object, pre-seeded with defaults so
+  a missing file/section/key always falls back cleanly.
+- `iracing_copilot/logging_setup.py` - configures the session log (console
+  + file, syslog-style) and the telemetry JSONL log in one call - see
+  "Logging" above.
 - `iracing_copilot/session.py` - connection lifecycle: connects to iRacing,
   detects disconnects/restarts, throttles reconnect attempts.
 - `iracing_copilot/telemetry.py` - polls live telemetry every tick and
@@ -83,12 +118,16 @@ Speech-to-text is unrelated to this and local/offline by default (see
   output (Pydantic), re-validated fresh on every turn. The system prompt
   is cached (`cache_control`) since every turn in a session resends it
   unchanged. `diagnose()` is a one-shot convenience wrapper (a
-  single-turn session, used once and discarded) for simple callers.
-  Needs `ANTHROPIC_API_KEY` - see "Authenticating Claude" above.
+  single-turn session, used once and discarded) for simple callers. Model,
+  `max_tokens` and `effort` are all configurable (`config.ini`'s
+  `[diagnosis]` section). Needs `ANTHROPIC_API_KEY` - see "Authenticating
+  Claude" above.
 - `iracing_copilot/push_to_talk.py` - hold a hotkey (default F13, see the
   module docstring for why and how to remap a wheel/button-box button to
   it) to record audio, release to get it back as WAV bytes. Uses
   `sounddevice` + `pynput`, no admin rights needed on Windows.
+  `resolve_hotkey(name)` turns a `config.ini` hotkey name (e.g. `f13`,
+  `scroll_lock`) into the `pynput.keyboard.Key` this expects.
 - `iracing_copilot/speech_to_text.py` - transcribes that WAV audio locally
   via `faster-whisper` by default: no API key, no per-call cost, no
   network dependency after the model's one-time download. `transcribe_whisper_api()`

@@ -23,10 +23,6 @@ def format_diagnosis(result):
     return "\n".join(lines)
 
 
-def print_diagnosis(result):
-    print("\n" + format_diagnosis(result))
-
-
 def speakable_diagnosis(result):
     """The one-line, radio-call-style message to speak aloud - see
     Diagnosis.radio_message for how it's generated. The full breakdown

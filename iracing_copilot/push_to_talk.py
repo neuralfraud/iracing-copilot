@@ -30,6 +30,16 @@ DTYPE = "int16"
 DEFAULT_HOTKEY = keyboard.Key.f13
 
 
+def resolve_hotkey(name):
+    """Resolve a hotkey name from config.ini (e.g. "f13", "scroll_lock") to
+    a pynput Key. Raises ValueError (listing the valid names) on a typo."""
+    try:
+        return keyboard.Key[name]
+    except KeyError:
+        valid = ", ".join(key.name for key in keyboard.Key)
+        raise ValueError(f"unknown hotkey {name!r} - must be one of: {valid}") from None
+
+
 class PushToTalkRecorder:
     """on_recording(wav_bytes) is called once per hold-and-release cycle."""
 

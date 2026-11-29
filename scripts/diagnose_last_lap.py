@@ -12,6 +12,12 @@ is not sufficient on its own (confirmed in practice: it returns 429s on
 Messages API calls), so this needs a separate Anthropic Console API key
 regardless of what chat plan you already have.
 
+Settings (polling frequency, the diagnosis model, log directory, etc.) come
+from config.ini in the project root - see iracing_copilot/config.py for the
+full list and defaults. Console output is also written to a syslog-style
+session log file, and every telemetry sample is appended to a separate
+newline-delimited JSON log - both under config.ini's [logging] log_dir.
+
 Usage:
     python scripts/diagnose_last_lap.py
     python scripts/diagnose_last_lap.py --test snapshot.bin
@@ -27,13 +33,13 @@ sys.path.insert(0, os.path.join(_PROJECT_ROOT, "lib", "pyirsdk"))  # vendored ir
 sys.path.insert(0, _PROJECT_ROOT)
 
 from iracing_copilot.car_setup import CarSetupReader
-from iracing_copilot.cli_format import print_diagnosis
+from iracing_copilot.cli_format import format_diagnosis
+from iracing_copilot.config import load_config
 from iracing_copilot.diagnosis import DiagnosisError, DiagnosisSession
 from iracing_copilot.features import extract_lap_features
+from iracing_copilot.logging_setup import log_telemetry_sample, setup_logging
 from iracing_copilot.session import IRacingSession
 from iracing_copilot.telemetry import TelemetryLogger
-
-POLL_HZ = 20
 
 
 def main():
@@ -41,13 +47,24 @@ def main():
     parser.add_argument("--test", help="replay a dumped irsdk shared-memory file instead of connecting live")
     args = parser.parse_args()
 
+    config = load_config()
+    logger, telemetry_logger, session_log_path, telemetry_log_path = setup_logging(
+        config.log_dir, config.console_log_level
+    )
+    logger.info(f"session log: {session_log_path}")
+    logger.info(f"telemetry log: {telemetry_log_path}")
+
     session = IRacingSession(test_file=args.test)
-    telemetry = TelemetryLogger(session.ir)
+    telemetry = TelemetryLogger(session.ir, max_laps=config.max_laps_buffered)
     car_setup = CarSetupReader(session.ir)
 
-    diagnosis_session = DiagnosisSession()
+    diagnosis_session = DiagnosisSession(
+        model=config.diagnosis_model,
+        max_tokens=config.diagnosis_max_tokens,
+        effort=config.diagnosis_effort,
+    )
 
-    print("waiting for iRacing... (Ctrl+C to quit)")
+    logger.info("waiting for iRacing... (Ctrl+C to quit)")
     last_completed_seen = None
 
     try:
@@ -55,23 +72,26 @@ def main():
             session.poll_connection()
 
             if session.is_connected:
-                telemetry.poll()
+                sample = telemetry.poll()
+                if sample is not None:
+                    log_telemetry_sample(telemetry_logger, sample)
+
                 completed_lap = telemetry.get_last_completed_lap()
 
                 if completed_lap and completed_lap[-1].get("Lap") != last_completed_seen:
                     last_completed_seen = completed_lap[-1].get("Lap")
-                    _run_diagnosis(completed_lap, car_setup.read(), diagnosis_session)
+                    _run_diagnosis(completed_lap, car_setup.read(), diagnosis_session, logger)
 
-            time.sleep(1 / POLL_HZ)
+            time.sleep(1 / config.poll_hz)
     except KeyboardInterrupt:
         pass
     finally:
         session.shutdown()
 
 
-def _run_diagnosis(lap_samples, setup, diagnosis_session):
+def _run_diagnosis(lap_samples, setup, diagnosis_session, logger):
     if not setup:
-        print("\n(no car setup available yet - get in the car/garage)")
+        logger.info("no car setup available yet - get in the car/garage")
         return
 
     print(f"\nlap {lap_samples[-1].get('Lap')} complete. How did that feel? (blank to skip)")
@@ -79,15 +99,16 @@ def _run_diagnosis(lap_samples, setup, diagnosis_session):
     if not complaint:
         return
 
+    logger.info(f'heard: "{complaint}"')
     features = extract_lap_features(lap_samples).to_dict()
 
     try:
         result = diagnosis_session.ask(complaint, features, setup)
     except DiagnosisError as e:
-        print(f"diagnosis failed: {e}")
+        logger.error(f"diagnosis failed: {e}")
         return
 
-    print_diagnosis(result)
+    logger.info(format_diagnosis(result))
 
 
 if __name__ == "__main__":
